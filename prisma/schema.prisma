@@ -1,0 +1,66 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Album {
+  id           String       @id @default(cuid())
+  title        String
+  artist       String
+  artUrl       String?
+  score        Float        @default(5.0) // Score from 0.0 to 10.0
+  isInitial    Boolean      @default(false) // True for the first 5 albums
+  initialLiked Boolean?     // For initial albums: true = liked, false = disliked
+  addedAt      DateTime     @default(now())
+  
+  // Relationships for comparisons
+  winsAsAlbum1    Comparison[] @relation("Album1")
+  winsAsAlbum2    Comparison[] @relation("Album2")
+  
+  // Reviews
+  reviews         Review[]
+  
+  @@index([score])
+  @@index([addedAt])
+}
+
+model Comparison {
+  id          String   @id @default(cuid())
+  album1Id    String
+  album2Id    String
+  winnerId    String   // ID of the album that won this comparison
+  createdAt   DateTime @default(now())
+  
+  album1      Album    @relation("Album1", fields: [album1Id], references: [id], onDelete: Cascade)
+  album2      Album    @relation("Album2", fields: [album2Id], references: [id], onDelete: Cascade)
+  
+  @@index([album1Id])
+  @@index([album2Id])
+  @@index([winnerId])
+}
+
+model Review {
+  id          String   @id @default(cuid())
+  albumId     String?  // Optional - can be null if album not in ranking system
+  title       String
+  artist      String
+  artUrl      String?
+  releaseDate String?
+  genre       String?
+  description String?
+  note        String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  album       Album?   @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  
+  @@index([albumId])
+  @@index([title, artist]) // For searching reviews
+}

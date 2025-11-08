@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Musee v4 — Local Images</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Tailwind -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' };</script>
+  <!-- React + ReactDOM + Babel -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    /* Stylized Musee logo */
+    .logo-wrap{position:relative;overflow:hidden;border-radius:14px;background:conic-gradient(from 200deg,#ff7a59,#ffd166,#06d6a0,#118ab2,#ef476f,#ff7a59);padding:2px}
+    .logo-inner{border-radius:12px;padding:8px 14px;background:
+      repeating-linear-gradient(135deg,rgba(255,255,255,.15) 0 6px,transparent 6px 12px),
+      radial-gradient(120% 120% at 0% 0%,rgba(255,255,255,.8),rgba(255,255,255,.3) 60%,transparent 70%)}
+    .logo-text{font-weight:900;letter-spacing:.04em;text-shadow:0 2px 0 rgba(0,0,0,.15);background:linear-gradient(180deg,#fff,#f0f0f0);-webkit-background-clip:text;background-clip:text;color:transparent;transform:skewX(-6deg)}
+    .dark .logo-inner{background:
+      repeating-linear-gradient(135deg,rgba(0,0,0,.25) 0 6px,transparent 6px 12px),
+      radial-gradient(120% 120% at 0% 0%,rgba(255,255,255,.06),rgba(255,255,255,.02) 60%,transparent 70%)}
+    .dark .logo-text{background:linear-gradient(180deg,#f8fafc,#cbd5e1);-webkit-background-clip:text;color:transparent;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect } = React;
+
+    // ---------- Static catalog with LOCAL covers ----------
+    const CATALOG = [
+      { id:"blonde", title:"Blonde", artist:"Frank Ocean", art:"blonde.jpg" },
+      { id:"ram", title:"Random Access Memories", artist:"Daft Punk", art:"ram.jpg" },
+      { id:"midnights", title:"Midnights", artist:"Taylor Swift", art:"midnights.jpg" },
+      { id:"ldr", title:"Born to Die / Americana", artist:"Lana Del Rey", art:"ldr.jpg" },
+      { id:"zeppelin", title:"Led Zeppelin IV", artist:"Led Zeppelin", art:"zeppelin.jpg" },
+    ];
+    const searchCatalog = (q) => CATALOG.filter(a => (a.title+" "+a.artist).toLowerCase().includes(q.toLowerCase()));
+
+    const NEWS = [
+      { id:"n1", type:"news", title:"Pitchfork names Blonde a defining album of the 2010s", source:"Pitchfork" },
+      { id:"n2", type:"news", title:"Taylor Swift teases new vault tracks", source:"Billboard" },
+    ];
+    const FRIENDS = [
+      { id:"f1", name:"Ava",   avatar:"https://randomuser.me/api/portraits/women/1.jpg", albumId:"blonde", stars:5, note:"Timeless. ‘Nights’ on repeat." },
+      { id:"f2", name:"Rafael",avatar:"https://randomuser.me/api/portraits/men/3.jpg",   albumId:"ram",    stars:4, note:"Daft magic, perfect production." },
+    ];
+
+    const LS_KEY = "musee_v4_local";
+    const loadDB = () => { try { const raw = localStorage.getItem(LS_KEY); return raw? JSON.parse(raw): { theme:"light", reviews:[] }; } catch { return { theme:"light", reviews:[] }; } };
+    const saveDB = (db) => localStorage.setItem(LS_KEY, JSON.stringify(db));
+    const fmtDate = (iso) => new Date(iso).toLocaleDateString(undefined,{month:"short",day:"numeric"});
+
+    const Card = ({children}) => <div className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 shadow-sm">{children}</div>;
+    function Stars({ value=0, onChange, size="text-base" }){
+      return (
+        <div className={"flex items-center gap-1 "+size}>
+          {[1,2,3,4,5].map(s => (
+            <button key={s} onClick={()=>onChange?.(s)} className={"select-none " + (value>=s? "text-yellow-400":"text-slate-400")}>★</button>
+          ))}
+        </div>
+      );
+    }
+
+    function App(){
+      const [db, setDb] = useState(loadDB);
+      const [tab, setTab] = useState("feed");
+      const [showAdd, setShowAdd] = useState(false);
+
+      useEffect(()=>{ document.documentElement.classList.toggle("dark", db.theme==="dark"); saveDB(db); }, [db]);
+      const myReviews = useMemo(()=> db.reviews.slice().sort((a,b)=> b.createdAt.localeCompare(a.createdAt)), [db.reviews]);
+
+      const feedItems = useMemo(()=>{
+        const news = NEWS.map(n=>({ kind:"news", id:n.id, title:n.title, source:n.source }));
+        const friends = FRIENDS.map(f=>({ kind:"friend", id:"fr_"+f.id, who:f.name, avatar:f.avatar, album:CATALOG.find(a=>a.id===f.albumId), stars:f.stars, note:f.note }));
+        const mine = myReviews.map(r=>({ kind:"me", id:"me_"+r.id, who:"You", avatar:null, album:CATALOG.find(a=>a.id===r.albumId), stars:r.stars, note:r.note, when:fmtDate(r.createdAt) }));
+        return [...news, ...friends, ...mine];
+      }, [myReviews]);
+
+      function addReview({ albumId, stars, note }){
+        const r = { id: String(Math.random()).slice(2), albumId, stars, note: note||"", createdAt: new Date().toISOString() };
+        setDb(d => ({ ...d, reviews: [r, ...d.reviews] }));
+        setShowAdd(false);
+        setTab("feed");
+      }
+
+      return (
+        <div className="min-h-screen flex">
+          {/* Sidebar */}
+          <aside className="w-72 min-h-screen flex flex-col justify-between border-r border-slate-200 dark:border-slate-700 p-4">
+            <div>
+              <div className="logo-wrap mb-6"><div className="logo-inner"><div className="logo-text text-2xl">Musee</div></div></div>
+              <nav className="flex flex-col gap-2">
+                <NavBtn label="Feed" active={tab==="feed"} onClick={()=>setTab("feed")} />
+                <NavBtn label="Rankings" active={tab==="rankings"} onClick={()=>setTab("rankings")} />
+                <NavBtn label="Profile" active={tab==="profile"} onClick={()=>setTab("profile")} />
+                <button onClick={()=>setShowAdd(true)} className="mt-3 px-4 py-2 rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-medium">+ Add Review</button>
+              </nav>
+            </div>
+            <div className="flex items-center gap-3">
+              <img src="https://randomuser.me/api/portraits/men/11.jpg" className="w-10 h-10 rounded-full object-cover" alt="me"/>
+              <div className="flex-1">
+                <div className="font-medium">You</div>
+                <div className="text-xs text-slate-500">@musee_user</div>
+              </div>
+              <button onClick={()=>setDb(d=>({ ...d, theme: d.theme==="dark"?"light":"dark" }))} className="text-sm border border-slate-300 dark:border-slate-700 rounded px-2 py-1">
+                {db.theme==="dark" ? "☀️" : "🌙"}
+              </button>
+            </div>
+          </aside>
+
+          {/* Main column */}
+          <main className="flex-1 max-w-2xl mx-auto p-6">
+            {tab==="feed" && <Feed items={feedItems} />}
+            {tab==="rankings" && <div className="space-y-3"><Card><h2 className="text-lg font-semibold">Rankings coming soon</h2></Card></div>}
+            {tab==="profile" && <Profile reviews={myReviews} />}
+          </main>
+
+          {showAdd && <AddReviewModal onClose={()=>setShowAdd(false)} onSave={addReview} />}
+        </div>
+      );
+    }
+
+    function NavBtn({label, active, onClick}){
+      return (
+        <button onClick={onClick}
+          className={"text-left px-3 py-2 rounded-xl border " + (active
+            ? "border-slate-900 dark:border-white bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+            : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700")}>
+          {label}
+        </button>
+      );
+    }
+
+    function Feed({ items }){
+      return (
+        <div className="space-y-4">
+          {items.map(it => (
+            <Card key={it.id}>
+              {it.kind==="news" ? (
+                <div className="flex items-start gap-3">
+                  <div className="text-xl">📰</div>
+                  <div>
+                    <div className="font-medium">{it.title}</div>
+                    <div className="text-xs text-slate-500">{it.source}</div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex gap-3">
+                  {it.avatar
+                    ? <img src={it.avatar} className="w-10 h-10 rounded-full object-cover" alt={it.who} />
+                    : <div className="w-10 h-10 rounded-full bg-slate-300 grid place-items-center">🙂</div>}
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{it.who}</span>
+                      <Stars value={it.stars} />
+                    </div>
+                    <div className="flex gap-3 mt-2">
+                      <img src={it.album.art} className="w-20 h-20 rounded-lg object-cover" alt={it.album.title + ' cover'} />
+                      <div>
+                        <div className="font-medium">{it.album.title}</div>
+                        <div className="text-sm text-slate-500">{it.album.artist}</div>
+                        {it.note && <p className="text-sm mt-1">{it.note}</p>}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+      );
+    }
+
+    function Profile({ reviews }){
+      return (
+        <div className="space-y-3">
+          <Card><h2 className="text-lg font-semibold">My Reviews</h2></Card>
+          {reviews.length===0 && <Card><p className="text-sm text-slate-500">No reviews yet.</p></Card>}
+          {reviews.map(r => {
+            const a = CATALOG.find(x=>x.id===r.albumId);
+            return (
+              <Card key={r.id}>
+                <div className="flex gap-3">
+                  <img src={a.art} className="w-16 h-16 rounded-xl object-cover" alt={a.title + ' cover'} />
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className="font-medium">{a.title}</div>
+                      <span className="text-sm text-slate-500">{a.artist}</span>
+                      <span className="text-xs text-slate-500">• {fmtDate(r.createdAt)}</span>
+                    </div>
+                    <div className="mt-1"><Stars value={r.stars} /></div>
+                    {r.note && <p className="text-sm mt-1">{r.note}</p>}
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      );
+    }
+
+    function AddReviewModal({ onClose, onSave }){
+      const [q, setQ] = useState("");
+      const [picked, setPicked] = useState(null);
+      const [stars, setStars] = useState(5);
+      const [note, setNote] = useState("");
+      const results = useMemo(()=> q.trim()? searchCatalog(q.trim()) : [], [q]);
+
+      function submit(){
+        if(!picked){ alert("Pick an album first"); return; }
+        onSave({ albumId:picked.id, stars, note });
+      }
+
+      return (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm grid place-items-center p-4">
+          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-xl max-w-2xl w-full overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b border-slate-200 dark:border-slate-700">
+              <h3 className="font-semibold">Add Album Review</h3>
+              <button onClick={onClose} className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-slate-700">✕</button>
+            </div>
+            <div className="p-4 grid gap-4">
+              <div className="flex items-center gap-2 border rounded-xl px-3 py-2 bg-white dark:bg-slate-800">
+                <span>🔎</span>
+                <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search album or artist…"
+                  className="flex-1 outline-none bg-transparent" />
+              </div>
+
+              {picked ? (
+                <div className="flex gap-4 items-start">
+                  <img src={picked.art} className="h-24 w-24 rounded-xl object-cover" alt={picked.title + ' cover'} />
+                  <div className="flex-1">
+                    <div className="font-semibold">{picked.title}</div>
+                    <div className="text-sm text-slate-600 dark:text-slate-300">{picked.artist}</div>
+                    <div className="mt-2"><Stars value={stars} onChange={setStars} size="text-2xl" /></div>
+                    <label className="grid gap-1 text-sm mt-3">
+                      <span>Notes (optional)</span>
+                      <textarea value={note} onChange={e=>setNote(e.target.value)} rows="3"
+                        className="border rounded-lg px-3 py-2 bg-white dark:bg-slate-800" placeholder="What stood out?" />
+                    </label>
+                  </div>
+                  <button onClick={submit} className="self-start px-3 py-1.5 rounded-md bg-slate-900 text-white dark:bg-white dark:text-slate-900 text-sm">Save</button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {results.map(a => (
+                    <button key={a.id} onClick={()=>setPicked(a)} className="text-left group">
+                      <img src={a.art} className="h-36 w-full object-cover rounded-xl group-hover:opacity-90 transition" alt={a.title + ' cover'}/>
+                      <div className="mt-1">
+                        <div className="font-medium leading-tight">{a.title}</div>
+                        <div className="text-xs text-slate-600 dark:text-slate-300">{a.artist}</div>
+                      </div>
+                    </button>
+                  ))}
+                  {!q && <p className="text-sm text-slate-500">Start typing to search…</p>}
+                  {q && results.length===0 && <p className="text-sm text-slate-500">No matches in the mock catalog.</p>}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
